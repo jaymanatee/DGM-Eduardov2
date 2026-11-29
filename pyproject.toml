@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11,<3.13"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Equipo docente de Modelos Generativos Profundos, ICAI" }]
+authors = [{ name = "JACOBO BANÚS, ENRIQUE FERNÁNDEZ-BAÍLLO, XABIER ALBIZU, ICAI" }]
 dependencies = [
     "pydantic>=2.11",
     "fastapi>=0.115",

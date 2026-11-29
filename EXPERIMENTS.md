@@ -3045,5 +3045,3 @@ agent/run_evaluations.sh main`, una ejecución. Comparación con
 - **El enrutador y el filtro pasan a estar activos por defecto** (`ARCA_AGENT_ROUTER` y
   `ARCA_RAG_AGREEMENT_FILTER` valen `1` si no se dan). `=0` los apaga. Así, el código tal como se
   entrega es el que se ha medido, sin depender de variables de entorno.
-- **Siguiente:** una ejecución de comprobación sin variables de entorno (`TAG=v3b`), para confirmar
-  que los valores por defecto dan lo mismo.
