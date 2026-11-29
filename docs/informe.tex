@@ -1,0 +1,756 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+% Español si está instalado; si no, inglés sin cortar palabras (los patrones ingleses
+% partirían mal las palabras en español) y los rótulos traducidos a mano.
+\IfFileExists{spanish.ldf}{%
+  \usepackage[spanish,es-noquoting,es-nolists,es-noshorthands,es-tabla]{babel}%
+  \AtBeginDocument{\csname spanishplainpercent\endcsname}%
+}{%
+  \usepackage[english]{babel}%
+  \addto\captionsenglish{\renewcommand{\figurename}{Figura}\renewcommand{\tablename}{Tabla}}%
+  \AtBeginDocument{\hyphenpenalty=10000 \exhyphenpenalty=10000 \emergencystretch=3em}%
+}
+% Las mismas fuentes que docs/enunciado.tex; si no están instaladas, sus equivalentes.
+\IfFileExists{tgpagella.sty}{\usepackage{tgpagella}}{\usepackage{mathpazo}}
+\IfFileExists{inconsolata.sty}{\usepackage{inconsolata}}{\usepackage{courier}}
+\usepackage{microtype}
+\usepackage[a4paper,top=2.2cm,bottom=2.2cm,left=2.4cm,right=2.4cm]{geometry}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{needspace}
+\usepackage{lastpage}
+\usepackage{fancyhdr}
+\setlength{\headheight}{14pt}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,calc}
+\usepackage[colorlinks=true,linkcolor=arcablue,urlcolor=arcablue,citecolor=arcablue]{hyperref}
+
+\graphicspath{{../reports/}}
+
+% ---------------------------------------------------------------- datos de la entrega
+\newcommand{\repourl}{\url{https://github.com/jaymanatee/DGM-Eduardov2}}
+
+% ---------------------------------------------------------------- estilo (el del enunciado)
+\definecolor{arcablue}{HTML}{1F3A63}
+\definecolor{arcagrey}{HTML}{5A6472}
+\definecolor{arcalight}{HTML}{EEF2F7}
+\definecolor{arcarule}{HTML}{C9D3E0}
+
+\titleformat{\section}{\normalfont\large\bfseries\color{arcablue}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing{\section}{0pt}{1.3ex plus .4ex minus .2ex}{0.8ex}
+\titlespacing{\subsection}{0pt}{1.1ex plus .3ex}{0.5ex}
+
+\setlist[itemize]{leftmargin=1.2em,itemsep=0.15ex,topsep=0.4ex,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.5em,itemsep=0.25ex,topsep=0.4ex,parsep=0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{arcarule}\leaders\hrule height \headrulewidth\hfill}}
+\fancyhead[L]{\footnotesize\color{arcagrey}ARCA · Informe técnico}
+\fancyhead[R]{\footnotesize\color{arcagrey}Modelos Generativos Profundos · MIA · ICAI}
+\fancyfoot[C]{\footnotesize\color{arcagrey}\thepage\ de \pageref{LastPage}}
+
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+\newcommand{\tc}[1]{\texttt{#1}}
+\newcommand{\file}[1]{{\small\texttt{\textcolor{arcablue}{#1}}}}
+
+\newtcolorbox{nota}{
+  enhanced, breakable, colback=arcalight, colframe=arcablue,
+  boxrule=0pt, leftrule=2.5pt, arc=1pt, left=8pt, right=8pt, top=5pt, bottom=5pt
+}
+
+\captionsetup{font=small,labelfont={bf,color=arcablue},labelsep=period}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55ex}
+\renewcommand{\arraystretch}{1.12}
+
+% ---------------------------------------------------------------- documento
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries\color{arcablue} ARCA · ¿Es originario mi producto?}\\[0.6ex]
+  {\large Informe técnico}\\[1.2ex]
+  {\small Enrique Fernández-Baíllo Rodríguez de Tembleque · Jacobo Banús Bertram · Xabier Albizu Arias}\\[0.4ex]
+  {\small Modelos Generativos Profundos · Máster en Inteligencia Artificial · ICAI · Noviembre de 2026}\\[0.4ex]
+  {\small Repositorio: \repourl}
+\end{center}
+
+\vspace{0.4ex}
+{\color{arcarule}\hrule height 0.8pt}
+\vspace{1ex}
+
+% =====================================================================================
+\section{El problema y el usuario}
+
+ARCA dice a una pyme exportadora si su producto cumple la regla de origen de un acuerdo
+comercial de la UE, por qué criterio y con qué porcentaje. Si lo cumple, el producto entra en
+el país de destino con arancel reducido o cero; si no, paga el arancel general.
+
+El usuario es el responsable de comercio exterior de una pyme industrial, o el representante
+aduanero que la asesora. Hoy lo resuelve con una hoja de cálculo: la lista de materiales, el
+código y el origen de cada componente, las declaraciones de los proveedores y la regla leída
+en un anexo legal. Tarda horas por producto y mercado. Muchas veces no compensa y se paga el
+arancel general: los exportadores españoles dejaron sin aprovechar 648~M€ de ahorro
+arancelario. Y si se equivoca, la aduana puede reclamar los derechos durante tres años.
+
+\begin{nota}
+\small
+\textbf{Usuario.} «Exporto baterías de ion-litio a Reino Unido. Las vendo a 250~€ en fábrica
+y llevan celdas chinas por 95~€ y una placa de Taiwán por 20~€. ¿Son originarias?»
+
+\textbf{Traza.} El agente pasa la lista de materiales a \code{evaluate\_origin}. La
+herramienta consulta la regla oficial del acuerdo UE-Reino Unido (TCA) para la partida 8507,
+«cambio de partida (CTH) o materiales no originarios hasta el 50~\% del precio franco
+fábrica (MaxNOM)», y la aplica con el motor de origen. Devuelve veredicto, criterio,
+porcentaje y el detalle material a material.
+
+\textbf{ARCA.} «Sí. No cumple el cambio de partida, porque las celdas chinas están en la misma
+partida que el producto (8507), pero sí el MaxNOM: los materiales no originarios suman 115~€,
+el 46,0~\% del precio franco fábrica, por debajo del 50~\% que fija la regla del TCA.»
+\end{nota}
+
+El veredicto nunca lo decide el modelo de lenguaje: lo calcula un motor de reglas
+determinista a partir de la regla oficial. El modelo entiende la pregunta, reúne los datos,
+busca la normativa y explica el resultado. Esa división es también lo que hace el dominio
+adecuado para la práctica: la regla de origen es un algoritmo, así que un programa puede
+calcular la respuesta correcta de cualquier caso. Eso da un verificador automático para el
+refuerzo y bancos de prueba sin anotar nada a mano.
+
+% =====================================================================================
+\section{Arquitectura}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\fontsize{7.2}{8.6}\selectfont,
+  box/.style={draw=arcarule, line width=0.6pt, rounded corners=2pt, fill=white, align=center, inner sep=3pt},
+  acc/.style={draw=arcablue, line width=0.8pt, rounded corners=2pt, fill=arcalight, align=center, inner sep=3pt},
+  grp/.style={draw=arcablue, line width=0.6pt, rounded corners=3pt, inner sep=4pt},
+  arr/.style={-{Stealth[length=4pt]}, draw=arcagrey, line width=0.55pt},
+  lab/.style={font=\fontsize{7.2}{8.6}\selectfont\bfseries, text=arcablue, inner sep=1pt},
+]
+% ---------------- entrenamiento
+\node[lab, anchor=west] at (0.05,0.12) {Fases 1 y 2 · Entrenamiento};
+\node[box, text width=3.2cm] (gen)  at (1.8,-0.95) {Generador de problemas\\4.000 train, 200 test\\y 100 fuera de distribución\\(verifica el motor de origen)};
+\node[box, text width=3.2cm] (dist) at (1.8,-2.3) {Destilación con Qwen3-4B\\1.282 trazas verificadas};
+\node[box, text width=3.2cm] (sft)  at (1.8,-3.25) {SFT con LoRA};
+\node[box, text width=3.2cm] (grpo) at (1.8,-4.2) {GRPO: exactitud, formato\\y esquema de la respuesta};
+\node[box, text width=3.2cm] (tsft) at (1.8,-5.35) {SFT de herramientas\\2.000 trayectorias sintéticas};
+\draw[arr] (gen) -- (dist);
+\draw[arr] (dist) -- (sft);
+\draw[arr] (sft) -- (grpo);
+\draw[arr] (grpo) -- (tsft);
+% ---------------- servicio
+\node[box, text width=11.45cm] (user) at (10.25,-0.05) {Exportador: producto, acuerdo, precio franco fábrica y lista de materiales};
+\node[box, text width=11.45cm] (api)  at (10.25,-0.85) {API FastAPI \quad \tc{/reasoning}\quad \tc{/tools}\quad \tc{/rag}\quad \tc{/agent}};
+\draw[arr] (user) -- (api);
+\node[lab, anchor=north west] (alab) at (4.5,-1.5) {Fase 4 · Agente ReAct};
+\node[acc, text width=5.0cm] (llm)    at (7.2,-2.35) {\textbf{Qwen3-1.7B} + LoRA\\fase 1 (GRPO) + SFT de herramientas};
+\node[box, text width=5.5cm] (loop)   at (13.1,-2.35) {\textbf{Bucle}: \tc{final\_answer}, límite de pasos,\\timeouts y controles de argumentos};
+\node[box, text width=5.0cm] (router) at (7.2,-3.3) {Enrutador de conocimiento};
+\node[box, text width=5.5cm] (mem)    at (13.1,-3.3) {Memoria con presupuesto de tokens};
+\node[grp, fit=(alab)(llm)(loop)(router)(mem)] (agent) {};
+\draw[arr] (api.south) -- (api.south |- agent.north);
+\node[box, text width=3.3cm, anchor=north] (tools)  at (6.25,-4.35) {\textbf{Fase 2 · Herramientas}\\regla oficial (UK Trade Tariff)\\tipo de cambio (BCE)\\NIF intracomunitario (VIES)\\declaración de origen};
+\node[acc, text width=3.0cm, anchor=north] (engine) at (10.2,-4.35) {\textbf{Motor de origen}\\\tc{evaluate\_origin}\\determinista: veredicto,\\criterio, porcentaje y traza};
+\node[box, text width=3.6cm, anchor=north] (rag)    at (14.15,-4.35) {\textbf{Fase 3 · Conocimiento}\\\tc{search\_knowledge\_base}\\29 documentos: EUR-Lex,\\Comisión y AEAT\\híbrido BM25 + denso\\con filtro por acuerdo};
+\draw[arr] (tools.north |- agent.south) -- (tools.north);
+\draw[arr] (engine.north |- agent.south) -- (engine.north);
+\draw[arr] (rag.north |- agent.south) -- (rag.north);
+\draw[arr] (tsft.east) -- (3.95,-5.35) -- node[sloped, above, font=\tiny, text=arcagrey, pos=0.5]{adaptadores LoRA} (3.95,-2.35) -- (llm.west);
+\end{tikzpicture}
+\caption{Cómo se conectan las cuatro fases. Cada endpoint expone su fase por separado:
+\code{/reasoning} sirve el modelo de la fase 1, \code{/tools} el bucle de herramientas,
+\code{/rag} la base de conocimiento y \code{/agent} todo junto. El mismo motor de origen genera
+y verifica los problemas de la fase 1 y es la herramienta \code{evaluate\_origin}.}
+\label{fig:arquitectura}
+\end{figure}
+
+\textbf{Un solo modelo base.} Las cuatro fases usan Qwen3-1.7B, que con LoRA cabe en la
+partición de 16~GB de la DGX. Lo que cambia es el adaptador: \code{grpo\_pps3} (fase~1) en
+\code{/reasoning}, \code{sft\_nothink} en \code{/tools} y \code{sft\_think} como cerebro del
+agente; el generador de \code{/rag} es el modelo sin adaptador, y los embeddings son de
+Qwen3-Embedding-0.6B. Los adaptadores están publicados en Hugging Face (anexo~A).
+
+\textbf{Un solo motor de origen.} \file{rlm/origin\_engine.py} es una función pura: recibe una
+regla, un producto y una lista de materiales y devuelve veredicto, criterio, porcentaje y
+traza. Lo usan el generador de problemas, el verificador y la herramienta
+\code{evaluate\_origin}, así que la semántica de la regla es la misma en el entrenamiento, en
+la evaluación y en producción.
+
+\textbf{Alternativas que medimos y descartamos.}
+\begin{itemize}
+  \item Que el modelo copiara la regla en la llamada a \code{evaluate\_origin}: a veces inventaba
+        criterios. Desde que la herramienta busca la regla oficial por sí misma, las cadenas de
+        llamadas correctas pasaron del 50~\% al 85~\%.
+  \item Razonar (\emph{thinking}) en \code{/tools} y \code{/rag}: de 3,5 a 10 veces más lento,
+        sin mejorar los resultados.
+  \item Las listas de reglas por partida dentro del corpus: son tablas que se trocean mal, y
+        \code{get\_origin\_rule} ya las sirve exactas.
+  \item Un reranker (Qwen3-Reranker-0.6B) y un agente de código (smolagents): secciones 5 y 6.
+\end{itemize}
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X r r@{}}
+\toprule
+Fase & Qué se mide & Sin la capacidad & Con ella \\
+\midrule
+1 · Razonamiento & pass@1 en 300 problemas de origen no vistos (test y fuera de distribución) & 29,7~\% & \textbf{67,3~\%} \\
+2 · Herramientas & Respuestas correctas en 200 casos: modelo base frente al SFT de herramientas & 52,9~\% & \textbf{92,9~\%} \\
+3 · Conocimiento & Aciertos en las 64 preguntas del conjunto dorado: sin RAG frente al híbrido & 8~\% & \textbf{83~\%} \\
+4 · Agente & Tareas resueltas de 20: primera versión del agente frente a la final & 40~\% & \textbf{60~\%} \\
+\bottomrule
+\end{tabularx}
+\caption{Resultados de las cuatro fases. En la fase 4, el 60~\% es la media de dos ejecuciones
+de la versión final.}
+\label{tab:resumen}
+\end{table}
+
+% =====================================================================================
+\section{Fase 1: razonamiento}
+
+\subsection{El dataset y el verificador}
+
+\file{rlm/generate\_problems.py} genera los problemas con el motor de origen, que es a la vez
+la referencia y el verificador. Cada enunciado da la regla de la partida con una nota de cómo
+se aplica, el precio franco fábrica (y el FOB cuando hace falta), las operaciones realizadas y
+una lista de 3 a 10 materiales con código SA, origen, valor y si hay declaración del
+proveedor. Hay seis reglas del estilo de las de TCA, UE-Japón, UE-Corea y CETA, y casos
+trampa: material de la misma partida, excepción «salvo a partir de la
+partida X», tolerancia, operación insuficiente, proveedor sin declaración y umbral exacto. La
+respuesta es un JSON:
+\code{\{"originario": bool, "criterio": "CTH|CTSH|CC|MAXNOM|RVC|WO|NINGUNO", "pct\_no\_originario": float\}}.
+
+El verificador (\file{rlm/verifier.py}) exige el veredicto exacto, un criterio que la regla
+admita y se cumpla (\code{NINGUNO} si y solo si no es originario) y el porcentaje a
+$\pm$0,5 puntos. Sus casos límite tienen tests propios. Hay 4.000 problemas de entrenamiento,
+200 de test y 100 fuera de distribución (OOD), con cuatro reglas de estilo UE-Mercosur que el
+modelo no ve al entrenar y la mitad redactadas sin siglas. Las huellas sha256 de los ficheros
+están fijadas y el generador los reproduce byte a byte.
+
+\subsection{Destilación}
+
+El profesor es Qwen3-4B en modo \emph{thinking}, con 4 muestras por problema a temperatura
+0,6. El enunciado pasó por seis versiones, y cada cambio se midió sobre los mismos 20
+problemas elegidos a propósito. Tres cambios explican casi todo:
+\begin{itemize}
+  \item Decir explícitamente cuándo poner \code{NINGUNO} subió la aceptación del piloto del
+        50~\% al 82,5~\%. El profesor acertaba el veredicto pero etiquetaba mal el criterio.
+  \item El profesor lo resolvía todo por porcentaje (MaxNOM) y casi nunca probaba el cambio de
+        clasificación. Con una nota propia de cada regla, la aceptación en esos casos subió
+        del 6~\% al 39~\%. Sin ese cambio, el SFT habría aprendido a resolverlo todo por MaxNOM.
+  \item La tolerancia no se arregló con texto: con dos redacciones distintas, el profesor la
+        siguió aplicando mal.
+\end{itemize}
+La tirada final generó 2.000 trazas para 500 problemas y el verificador aceptó \textbf{1.282
+(64,1~\%)}. 407 problemas tienen al menos una traza válida, y todas las reglas y trampas están
+representadas. Los rechazos son veredictos incorrectos (317), porcentajes incorrectos (297),
+trazas cortadas (86), criterios incorrectos (13) y sin respuesta (5).
+
+\subsection{SFT y GRPO}
+
+\textbf{SFT.} LoRA de rango 16 ($\alpha$ = 32) en todas las capas lineales, 2 épocas, learning
+rate $2\cdot10^{-4}$ con bajada en coseno y lote efectivo de 16. La longitud máxima es de
+4.096 tokens: ninguna traza se corta, porque la más larga tiene 4.021 y la respuesta va al
+final. La validación se separa por problema y no por traza (85 trazas de 30 problemas), para
+que las cuatro trazas de un problema no queden a los dos lados. La pérdida de validación baja
+de 0,574 a 0,228 y acaba pegada a la de entrenamiento (0,222): no hay sobreajuste. El 90~\% de
+la bajada ocurre en la primera media época, que es cuando el modelo aprende el formato.
+
+\textbf{GRPO.} Con \code{GRPOTrainer} de TRL, partiendo del SFT: 8 respuestas por problema,
+3.072 tokens como máximo, temperatura 1,0, recorte $\varepsilon$ = 0,2 y sin KL
+($\beta$ = 0). Tres recompensas:
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l c X@{}}
+\toprule
+Recompensa & Peso & Qué premia \\
+\midrule
+\code{origin\_accuracy\_reward} & 1,0 & El veredicto del verificador, binario \\
+\code{format\_reward} & 0,2 & \code{<think>…</think><answer>…</answer>} estricto \\
+\code{domain\_reward} & 0,3 & Una respuesta utilizable: JSON con las tres claves, \code{NINGUNO} si y solo si no es originario, un criterio que exista en la regla y un porcentaje entre 0 y 100 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La exactitud pesa más que las otras dos juntas, para que una respuesta bien formada pero
+incorrecta no cobre casi lo mismo que una correcta. La recompensa de dominio refleja lo que
+necesita el exportador: un «originario» sin un criterio de la regla no sirve ante la aduana. El
+SFT ya dejaba casi todas las respuestas con ese esquema, y en el GRPO actúa como salvaguarda:
+la mejora en exactitud no puede conseguirse a costa de respuestas que el exportador no pueda
+usar. Descartamos penalizar la longitud: dentro de un grupo con la misma exactitud, un término
+pequeño de longitud habría decidido toda la ventaja.
+
+Hicimos dos tiradas. El GRPO~1 vio un problema por paso durante 400 pasos (9,8 horas), y en el
+37~\% de los pasos las 8 respuestas sacaban la misma recompensa, así que la ventaja era cero.
+El GRPO~2 ve tres problemas por paso durante 270 pasos, con el mismo producto de pasos por
+learning rate ($270 \times 7{,}5\cdot10^{-6} \approx 400 \times 5\cdot10^{-6}$). Los pasos sin
+ningún grupo útil bajan al 7~\%. Duró 44,6 horas en sesiones de 7,5 con reanudación
+automática. Antes, un diagnóstico de velocidad nos ahorró mucho tiempo: desactivar la atención
+de cuDNN, que según nuestra explicación preparaba un plan nuevo para cada longitud de
+secuencia, bajó la generación de 288 a 15~ms por token.
+
+\subsection{Resultados}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+ & Base & SFT & GRPO 1 & \textbf{GRPO 2} \\
+\midrule
+pass@1, test (200) & 28,0~\% & 58,5~\% & 62,5~\% & \textbf{66,0~\%} \\
+pass@1, fuera de distribución (100) & 33,0~\% & 59,0~\% & 66,0~\% & \textbf{70,0~\%} \\
+pass@1, total (300) & 29,7~\% & 58,7~\% & 63,7~\% & \textbf{67,3~\%} \\
+Formato válido & 19,7~\% & 84,0~\% & 89,3~\% & \textbf{91,3~\%} \\
+Respuestas cortadas & 11,0~\% & 16,0~\% & 10,7~\% & \textbf{8,7~\%} \\
+\bottomrule
+\end{tabular}
+\caption{Fase 1 con decodificación greedy y 3.072 tokens como máximo. Los cuatro modelos se
+evaluaron en las mismas condiciones.}
+\label{tab:fase1}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{El SFT duplica el acierto} (McNemar, $p = 2{,}3\cdot10^{-10}$ en test). Sobre
+        todo arregla el formato: el modelo base escribe \code{<tool\_call>} en lugar de
+        \code{<answer>} en 38 de los 200 problemas de test.
+  \item \textbf{El GRPO~2 suma 8,7 puntos sobre el SFT}: arregla 51 problemas y estropea 25
+        (McNemar, $p = 0{,}004$; IC~95~\% de la diferencia, de +3,0 a +14,3 puntos). La mejora
+        viene de cortar menos (de 48 a 26 respuestas cortadas) y de calcular mejor el
+        porcentaje (de 30 a 14 errores). La longitud media baja de 1.621 a 1.462 tokens.
+  \item \textbf{Fuera de distribución el GRPO~2 gana 11 puntos sobre el SFT}, más que en test
+        (7,5), así que lo aprendido se traslada a reglas que el modelo no vio al entrenar.
+  \item \textbf{Comparamos siempre por parejas.} El mismo SFT evaluado dos veces cambia el
+        veredicto en el 26~\% de los problemas: un redondeo distinto en la GPU cambia un token
+        y, con greedy, todo lo que viene detrás.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{phase1_grpo_curves.png}
+\caption{Curvas de las dos tiradas de GRPO en el mismo eje de problemas vistos.}
+\label{fig:grpo}
+\end{figure}
+
+\textbf{Las curvas} (figura~\ref{fig:grpo}) cuentan lo mismo que la evaluación. La exactitud
+de entrenamiento se mantiene en torno a 0,7: el ruido de un grupo de 8 respuestas tapa una
+subida de pocos puntos. Lo que sí se ve es que el modelo cierra mejor el razonamiento: el
+formato sube de 0,96 a 0,98, las cortadas bajan y, en la segunda mitad del GRPO~2, la
+longitud baja de 1.464 a 1.369 tokens. Mientras las dos tiradas coinciden, sus medias móviles
+se solapan.
+
+\textbf{Cinco fallos del GRPO~2.} Cruzamos los 98 fallos con las ramas del generador y leímos
+el razonamiento de los casos elegidos.
+\begin{enumerate}
+  \item \emph{test 8, tolerancia comparada con el total.} Suma todos los no originarios
+        (24,83~\%) y concluye que la tolerancia del 10~\% no aplica, cuando solo cuenta el
+        material que impide el cambio de subpartida (7,40~\%).
+  \item \emph{test 24, la confusión al revés.} Aplica bien la tolerancia (7,17~\%) y acierta
+        veredicto y criterio, pero responde ese porcentaje en lugar del total no originario
+        (54,42~\%).
+  \item \emph{test 17, operaciones insuficientes.} Escribe que pintar y embalar no confiere
+        origen y aun así responde originario por RVC.
+  \item \emph{test 0, una duda que no se cierra.} Llega a la respuesta correcta y vuelve a
+        preguntarse si la excepción de la partida 8482 afecta a un material originario, hasta
+        agotar los tokens.
+  \item \emph{OOD 26, la tolerancia como requisito.} El cambio de capítulo se cumple, pero
+        compara el total con el 10~\% y concluye que no es originario.
+\end{enumerate}
+Los fallos se concentran en dos normas concretas: los problemas con tolerancia (42) y con
+operaciones insuficientes (28) reúnen 56 de los 98, y en el resto el modelo acierta el 82~\%.
+Son también las que el profesor aplicaba con más dificultad, lo que señala dónde reforzar los
+datos de entrenamiento.
+
+\subsection{El paso de GRPO a mano}
+
+\file{rlm/grpo\_step.py} implementa las ventajas normalizadas dentro del grupo, el ratio de
+políticas en espacio logarítmico, el objetivo recortado
+$\min(\rho A,\ \mathrm{clip}(\rho, 1-\varepsilon, 1+\varepsilon)A)$, el estimador de la KL de
+DeepSeekMath y la pérdida promediada por respuesta y por grupo, con sus tests en verde.
+Escribirlo nos ayudó a entender lo que hace TRL en nuestra configuración. El recorte no llega a
+activarse (\code{clip\_ratio} = 0): con una sola actualización por lote, la política
+que genera es la que se actualiza, $\rho = 1$ en todos los tokens y no hay nada que recortar.
+Con $\beta = 0$ tampoco había KL. Nuestro GRPO se comportó, por tanto, como un gradiente de
+política con ventajas normalizadas por grupo, y lo que lo mantuvo cerca del SFT fue el
+learning rate pequeño: los pesos del adaptador cambiaron menos de un 1~\%. Para que el recorte
+importe hay que reutilizar cada lote en varias actualizaciones (\code{num\_iterations} $>$ 1).
+
+% =====================================================================================
+\section{Fase 2: herramientas}
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Herramienta & Tipo & Qué hace \\
+\midrule
+\code{get\_origin\_rule} & Consulta & Regla oficial de la partida en el acuerdo (API del UK Trade Tariff) \\
+\code{get\_exchange\_rate} & Consulta & Tipo de cambio medio mensual del BCE \\
+\code{check\_vat\_number} & Consulta & Valida el NIF intracomunitario de un proveedor en VIES \\
+\code{evaluate\_origin} & Cálculo & El motor de origen sobre la regla oficial: veredicto, criterio, porcentaje y traza \\
+\code{issue\_origin\_statement} & Acción & Escribe la declaración de origen con el texto exacto del acuerdo; pide confirmación y no sobrescribe \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Son las herramientas que usa el exportador real: la regla oficial, los tipos de cambio para
+materiales pagados en divisa, el NIF del proveedor y la declaración que acaba en la factura.
+El bucle de cinco pasos (\file{tool\_use/executor.py}) está escrito a mano: el prompt con las
+definiciones JSON Schema generadas desde Pydantic, la generación, el parser de
+\code{<tool\_call>}, la ejecución con validación previa (un error de validación vuelve al
+modelo como observación) y la respuesta final, con llamadas encadenadas y en paralelo.
+
+\textbf{El banco de 31 casos} cubre consultas simples, argumentos difíciles, llamadas en
+paralelo, cadenas, declaraciones y casos que no necesitan herramienta. Con el modelo base, las
+herramientas suben la selección correcta del 23~\% al 97~\% y las respuestas correctas del
+6~\% al 72~\%: sin ellas, el modelo no puede dar tipos de cambio, reglas oficiales ni NIF.
+
+\textbf{Cinco versiones del bucle.} Cada una salió de las trazas de la anterior. Mejores
+descripciones («never guess one») quitaron los identificadores inventados. El bucle aprendió a
+protegerse solo: reintentos ante caídas de las APIs, recuperación de llamadas sin etiquetas,
+identificadores de evaluación aleatorios y la acción solo cuando es la única llamada de su
+mensaje. El cambio que más mejoró la fase fue que \code{evaluate\_origin} aplique la regla
+oficial por sí misma: las cadenas correctas pasaron del 50~\% al 85~\% y las respuestas del
+72~\% al 84~\%. Desde entonces ningún producto no originario ha recibido una declaración.
+Razonar antes de llamar no mejoró y era 3,5 veces más lento, así que \code{/tools} se sirve
+sin \emph{thinking}.
+
+\textbf{SFT para tool use.} El modelo de la fase 1 usaba peor las herramientas que el base (26~\%
+de selección correcta frente a 89,5~\%): lo habíamos entrenado para resolverlo de cabeza.
+Generamos 2.000 trayectorias sintéticas de 13 tipos, en español y en inglés, con las
+herramientas reales funcionando sin red y reproducidas con el bucle real. Test y validación
+usan productos y acuerdos que no aparecen en el entrenamiento. Entrenamos sobre el adaptador
+de la fase 1 dos variantes, con razonamiento corto y sin él; nos quedamos con la segunda.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+ & Selección & Llamadas correctas & Respuestas correctas & s/caso \\
+\midrule
+Qwen3-1.7B base & 88,5~\% & 50,0~\% & 52,9~\% & 6,0 \\
+\textbf{SFT de herramientas} & \textbf{96,5~\%} & \textbf{87,0~\%} & \textbf{92,9~\%} & \textbf{4,0} \\
+\bottomrule
+\end{tabular}
+\caption{Test sintético de 200 casos, con el código que se entrega. En el banco de 31 casos,
+el SFT acierta la herramienta en los 31, 11 de las 13 tareas de varias llamadas y 17 de las
+20 respuestas comprobables (base: 29, 7 y 16).}
+\label{tab:fase2}
+\end{table}
+
+\textbf{Cobertura.} El motor da veredicto en el 75,7~\% de las reglas oficiales de un catálogo
+de 71 productos, y entre el 84,6~\% y el 100~\% en los capítulos del dominio (maquinaria,
+eléctrico, vehículos, muebles). Cuando una regla no se puede aplicar automáticamente, como las
+del textil, que describen operaciones y no materiales, la herramienta pide revisión manual en
+lugar de adivinar.
+
+\textbf{Robustez ante caídas.} Simulamos un corte de la API del BCE en 14 preguntas y
+comparamos cuatro textos de error. Con uno que pide decirlo «sin ninguna cifra propia», el
+modelo informa de la caída sin inventar ningún tipo de cambio. Es el error que devuelven hoy las
+herramientas que consultan una API cuando se agotan los reintentos.
+
+% =====================================================================================
+\section{Fase 3: conocimiento}
+
+\textbf{El corpus.} 29 documentos de 14 fuentes (1,36 millones de caracteres): los capítulos y
+protocolos de origen de seis acuerdos (TCA, Japón, Corea, CETA, PEM y Mercosur) descargados de
+Cellar, el repositorio de EUR-Lex; las notas explicativas de la Nomenclatura Combinada de los
+capítulos 84--85, 87 y 94; y siete guías de la Comisión y de la AEAT. Los textos de la UE se
+reutilizan citando la fuente (Decisión 2011/833/UE) y los de la AEAT según sus condiciones de
+reutilización. \file{rag/download.py} reconstruye el corpus y comprueba las huellas de
+\file{rag/sources.lock.json}; cuatro guías se descargan a mano porque su web bloquea los
+scripts.
+
+\textbf{El conjunto dorado.} 64 preguntas escritas leyendo el corpus: 29 de un dato, 18 que se
+repiten entre acuerdos (tolerancia, validez, conservación de registros), 3 de dos acuerdos, 8 en
+español y 6 sin respuesta en el corpus. Cada pregunta guarda la cita literal que la responde,
+no el identificador de un fragmento, así que el mismo dorado mide cualquier chunking: un
+fragmento es relevante si contiene al menos la mitad de la cita.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}l r r c c c@{}}
+\toprule
+Chunking & Fragmentos & Mediana & BM25 & Denso & Híbrido \\
+ & & (caracteres) & R@5 / MRR & R@5 / MRR & $\lambda$: R@5 / MRR \\
+\midrule
+Recursivo 800 & 2.266 & 678 & 0,60 / 0,46 & 0,74 / 0,55 & 0,4: 0,78 / 0,60 \\
+Recursivo 1.500 & 1.106 & 1.375 & 0,49 / 0,37 & 0,77 / 0,55 & 0,4: 0,73 / 0,59 \\
+Semántico (umbral 0,7) & 1.426 & 1.076 & 0,47 / 0,42 & 0,72 / 0,52 & 0,4: 0,76 / 0,60 \\
+\textbf{Estructural} & 1.523 & 963 & 0,56 / 0,47 & \textbf{0,88} / 0,67 & \textbf{0,3: 0,84 / 0,72} \\
+\bottomrule
+\end{tabular}
+\caption{Recuperación sobre las 58 preguntas con respuesta. Todas las estrategias tienen tope
+de 1.500 caracteres y la misma cabecera \code{[documento › sección]}.}
+\label{tab:chunking}
+\end{table}
+
+\textbf{Chunking.} Comparamos el recursivo de clase, un recursivo de 1.500 caracteres como
+control de tamaño, el semántico con embeddings de frase y uno estructural que corta por
+artículo, nota o pregunta de las Q\&A. Gana el estructural, y no por el tamaño: el recursivo de
+1.500 tiene fragmentos más largos y no lo iguala. Su unidad es la del documento, así que la
+evidencia queda entera en un fragmento. El umbral del semántico (0,7) lo elegimos con las
+distancias entre frases consecutivas (mediana 0,48, percentil 90 de 0,68) y con un barrido.
+
+\textbf{Embeddings y retrievers.} Qwen3-Embedding-0.6B con instrucción en la consulta e índice
+persistido, BM25 y el híbrido $s = \lambda\, s_\mathrm{BM25} + (1-\lambda)\, s_\mathrm{denso}$
+con las puntuaciones reescaladas a [0, 1]. La medida más reveladora fue quitar la cabecera
+\code{[documento › sección]}: el MRR del denso cae de 0,67 a 0,40, y en las preguntas que se
+repiten entre acuerdos de 0,73 a 0,25. El texto de un artículo casi nunca nombra su acuerdo, y
+lo que más pesa en la recuperación es saber de dónde viene cada fragmento. Por la misma razón
+BM25 falla en esas preguntas (MRR 0,38): todos los acuerdos usan las mismas palabras. Cambiar
+la instrucción del embedding también mueve los resultados: una de dominio sube el MRR del
+denso a 0,72 pero baja las preguntas en español de 0,73 a 0,62. En el híbrido todas quedan
+entre 0,70 y 0,73, así que mantuvimos la genérica.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{phase3_eval_lambda.png}
+\caption{MRR y Recall@5 del híbrido según $\lambda$, por chunking; el punto marca el $\lambda$
+elegido.}
+\label{fig:lambda}
+\end{figure}
+
+\textbf{Cómo elegimos $\lambda$.} Barrido de 0 a 1 en pasos de 0,1, eligiendo por MRR
+(figura~\ref{fig:lambda}). Para no ajustarlo al dorado, lo comprobamos en 200 particiones
+aleatorias en dos mitades: se elige $\lambda$ con una mitad y se mide en la otra. En el
+estructural, el $\lambda$ así elegido da un MRR de 0,69 en la otra mitad, frente a 0,67 del
+denso, y $\lambda = 0{,}3$ es el más frecuente (85 de 200). Servimos $\lambda = 0{,}3$.
+
+\textbf{Respuestas con citas.} Qwen3-1.7B sin \emph{thinking}, con las reglas en el mensaje de
+sistema y los 5 pasajes numerados. El modelo copiaba mal los identificadores largos, así que
+cita [1]..[5] y el código restaura los identificadores. \code{extract\_citations} descarta
+cualquier cita a un fragmento que no se devolvió, de modo que toda cita existe por
+construcción; que sea la buena se mide aparte con la evidencia del dorado. Al final añadimos
+un filtro por acuerdo: si la pregunta nombra uno, se descartan los pasajes de los demás antes
+del top~5. En el híbrido había 38 pasajes de otro acuerdo en el top~5 de las 58 preguntas; con
+el filtro, ninguno, y el Recall@5 sube de 0,836 a 0,905.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+Variante & Con respuesta (58) & Sin respuesta (6): «no lo sé» & Total (64) \\
+\midrule
+Mismo modelo sin RAG & 0 & 5 & 5 (8~\%) \\
+BM25 & 43 & 1 & 44 (69~\%) \\
+Denso & 50 & 4 & 54 (84~\%) \\
+Híbrido & 48 & 4 & 52 (81~\%) \\
+\textbf{Híbrido con filtro por acuerdo} (servido) & \textbf{49} & \textbf{4} & \textbf{53 (83~\%)} \\
+\bottomrule
+\end{tabular}
+\caption{Respuestas correctas sobre el dorado. Cada pregunta lleva el dato clave que la
+respuesta debe contener; en las preguntas sin respuesta, acertar es decir que no se sabe.}
+\label{tab:rag}
+\end{table}
+
+Sin el corpus, el modelo dice que no lo sabe en 46 de las 58 preguntas con respuesta y en las
+otras 12 se equivoca (3 años de validez en Japón en vez de 12 meses, por ejemplo). Todo lo que
+acierta lo acierta gracias al corpus. Con la evidencia entre los cinco recuperados, el
+generador acierta alrededor del 90~\% con los tres retrievers: lo que los separa es la
+recuperación. Denso e híbrido quedan muy cerca en respuestas; servimos el híbrido porque gana en
+MRR, la métrica con la que elegimos.
+
+\textbf{Un reranker.} Qwen3-Reranker-0.6B sobre los 20 primeros mejora BM25 (MRR de 0,47 a
+0,61) pero empeora el híbrido (de 0,72 a 0,64): reconoce el tema, pero no de qué acuerdo habla
+el pasaje. Sube las respuestas de 48 a 52, a cambio de decir «no lo sé» en solo 2 de las 6
+preguntas sin respuesta. Lo dejamos desactivado.
+
+% =====================================================================================
+\section{Fase 4: agente}
+
+\textbf{El bucle} (\file{agent/react\_agent.py}) es un ReAct propio que reutiliza el parser y
+el registro de la fase 2. Termina con \code{final\_answer} o al llegar a \code{max\_steps}; cada
+herramienta tiene un timeout (45~s por defecto) y sus errores vuelven al modelo como
+observación. La base de conocimiento entra como \code{search\_knowledge\_base}, con el
+retriever híbrido y el filtro por acuerdo de la fase 3. Las decisiones salen de las trazas:
+\begin{itemize}
+  \item \textbf{Controles antes de ejecutar}: llamadas repetidas, valores que no están en la
+        tarea, importes en divisa que no han pasado por \code{get\_exchange\_rate} y un valor
+        del envío que el usuario no dio. Cada control devuelve al modelo qué llamada hacer.
+  \item \textbf{Confirmaciones}: \code{issue\_origin\_statement} solo se ejecuta si el usuario
+        la pidió y dio factura, exportador y lugar, y la política (\code{auto} o \code{deny})
+        se fija por variable de entorno.
+  \item \textbf{Enrutador de conocimiento}: ningún cerebro consultaba la base de conocimiento
+        por sí mismo. Un clasificador pequeño (regresión logística sobre n-gramas, entrenado
+        con el dorado de la fase 3 y el sintético de la fase 2) detecta las preguntas de
+        normativa y el bucle busca antes del primer paso.
+  \item \textbf{Memoria}: \code{ConversationMemory} con presupuesto de 6.000 tokens; al
+        superarlo resume los turnos antiguos de forma extractiva y conserva siempre la
+        tarea y los dos últimos pasos. Un resumen escrito por el modelo inventaba llamadas y cifras, así que lo
+        sustituimos.
+\end{itemize}
+
+\textbf{El banco de 20 tareas} (\file{agent/bench/tasks.jsonl}) encadena al menos dos
+herramientas: conversión de divisas, veredictos con trampas, declaraciones (también una que no
+debe emitirse), normativa más evaluación, NIF, datos que faltan, dos tareas imposibles y una
+larga con ocho materiales. Las respuestas esperadas las calcula el motor. Además del éxito,
+comparamos cada llamada a \code{evaluate\_origin} con la de referencia, porque un agente puede
+acertar el veredicto con los argumentos mal.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule
+Cerebro & Éxito & Llamadas & Aciertos & Pasos & Tokens & s/tarea \\
+ & & exactas & limpios & & & \\
+\midrule
+\code{base}: Qwen3-1.7B & 57,5~\% & 5/17 & 4 & 3,5 & 13.333 & 16 \\
+\code{thinking}: Qwen3-1.7B razonando & 57,5~\% & 6/17 & 7 & 3,8 & 17.209 & 32 \\
+\textbf{\code{rlm}: fase 1 + SFT de herramientas} & \textbf{60~\%} & \textbf{12/17} & \textbf{10} & 4,0 & 15.325 & 26 \\
+\midrule
+Solo el modelo de la fase 1 & 15~\% & 1/17 & 2 & 2,0 & 9.304 & 57 \\
+Agente de código (smolagents), \code{base} & 15~\% & 1/17 & --- & 6,5 & 46.551 & 58 \\
+\bottomrule
+\end{tabular}
+\caption{Banco de 20 tareas. Éxito: media de las dos ejecuciones de la versión final; el resto,
+de la última. \emph{Llamadas exactas}: la llamada a \code{evaluate\_origin} coincide con la de
+referencia (17 tareas la tienen). \emph{Aciertos limpios}: tareas superadas con la llamada
+correcta. Las dos últimas filas son de la versión anterior del bucle, con la que se hizo la
+comparación.}
+\label{tab:fase4}
+\end{table}
+
+\textbf{¿Ayuda haber entrenado el modelo?} Depende de para qué. El modelo de la fase 1 solo es
+un mal agente: responde de cabeza, casi nunca llama a \code{evaluate\_origin} y se queda en el
+15~\%. Con el SFT de herramientas encima es el mejor cerebro: en éxito los tres quedan cerca
+(dentro del ruido de $\pm$10 puntos entre ejecuciones), pero el nuestro rellena bien la llamada
+en 12 de 17 tareas frente a 5 y 6, y sus aciertos son limpios (10 frente a 4 y 7). El modelo
+base acierta varias tareas con argumentos equivocados que, por suerte, no cambian el
+veredicto. Razonar antes de cada paso (\code{thinking}) duplica el tiempo y apenas cambia el
+resultado.
+
+\textbf{Cómo llegamos al 60~\%.} La primera versión resolvía el 40~\% con el cerebro
+\code{rlm}. Cinco arreglos sacados de sus trazas la llevaron al 55~\% de media en tres
+ejecuciones; entre ellos, el control de divisas, que un código SA citado en la tarea deje de
+bloquear y que el bucle explique el último error cuando se atasca. El enrutador de conocimiento hizo el resto:
+en seis tareas de normativa que el clasificador no había visto, el éxito pasa del 33~\% al
+83~\% con \code{rlm} y del 50~\% al 100~\% con los otros dos cerebros.
+
+\textbf{Una traza típica.} En \code{cambio-01} un material se paga en dólares: sin convertir,
+los no originarios pesan un 51,7~\% y el producto no sería originario; convertidos, un 48,4~\%
+y sí lo es. Con el control de divisas, el agente pasa por \code{get\_exchange\_rate} antes de
+evaluar, y el cerebro \code{rlm} acierta en las cinco ejecuciones. La API devuelve la traza
+completa de cada ejecución: pensamiento, llamada con sus argumentos y observación real.
+
+\textbf{Memoria.} Con 6.000 tokens el cerebro \code{rlm} no llega a comprimir: sus tareas
+tienen de 3 a 4 pasos. Forzándola con 4.000, comprime en 6 tareas con el mismo éxito (55~\%),
+pero ahorra poco (de 4.346 a 4.080 tokens de media): la mayor parte del contexto son los
+esquemas de las herramientas en el prompt de sistema, entre 3.000 y 3.400 tokens.
+
+\textbf{JSON frente a código.} Envolvimos las mismas herramientas, con la misma validación, en
+un \code{CodeAgent} de smolagents. El código sí encadena varias llamadas en un paso, como
+describe CodeAct, pero con un modelo de 1,7B no compensa: 15~\% frente al 52~\% del bucle JSON
+con el mismo modelo, con casi el doble de pasos y tres veces más tokens. El adaptador SFT,
+entrenado con llamadas JSON, no llega a escribir código válido. Parte de la diferencia son los
+controles de nuestro bucle, que el \code{CodeAgent} no tiene. Aun así, el código resolvió una
+vez la tarea de buscar normativa y convertir divisa en un mismo bloque, que el bucle JSON no
+resolvía sin enrutador; con un modelo mayor esa ventaja podría pesar más.
+
+% =====================================================================================
+\section{Lo que no funcionó}
+
+\begin{itemize}
+  \item \textbf{Los casos más difíciles de la fase 1}, la tolerancia y las operaciones
+        insuficientes, siguen por debajo del resto, porque el profesor tampoco los resolvía bien.
+  \item \textbf{Razonar antes de actuar} (\emph{thinking}) no mejoró las herramientas, el RAG
+        ni el agente frente al modelo entrenado, y es más lento, así que se sirve sin él.
+  \item \textbf{El reranker y el agente de código} se midieron y se descartaron frente a la
+        configuración servida.
+\end{itemize}
+
+\clearpage
+\appendix
+\renewcommand{\thesection}{\Alph{section}}
+\section*{Anexos}
+\addcontentsline{toc}{section}{Anexos}
+
+\subsection*{A. Enlaces}
+
+\begin{itemize}
+  \item Repositorio: \repourl.
+  \item Adaptadores LoRA en Hugging Face, sobre Qwen3-1.7B:
+\end{itemize}
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\code{enriquefbrt/arca-grpo2-lora} & Fase 1, GRPO~2: sirve \code{/reasoning} \\
+\code{enriquefbrt/arca-sft-lora} & Fase 1, SFT \\
+\code{enriquefbrt/arca-grpo-lora} & Fase 1, GRPO~1 \\
+\code{enriquefbrt/arca-tools-sft-lora} & Fase 2, SFT de herramientas sin razonamiento: sirve \code{/tools} \\
+\code{enriquefbrt/arca-tools-sft-think-lora} & Fase 2, con razonamiento corto: cerebro \code{rlm} del agente \\
+\end{tabularx}
+\end{small}
+
+\subsection*{B. Cómo levantar la API}
+
+Hace falta Docker con una GPU NVIDIA y \code{nvidia-container-toolkit}. Las cuatro fases
+funcionan en una GPU de 16~GB, que es como la servimos en la DGX. Los pesos y el corpus no
+están en git, y se preparan una vez:
+
+\begin{small}
+\begin{enumerate}
+  \item Clonar el repositorio y construir la imagen: \code{docker compose build}.
+  \item Descargar los tres adaptadores que sirve la API, cada uno con
+        \code{docker compose run -{}-rm api hf download <repositorio> -{}-local-dir <carpeta>}:\\
+        \code{enriquefbrt/arca-grpo2-lora} en \code{rlm/weights/grpo\_pps3},\\
+        \code{enriquefbrt/arca-tools-sft-lora} en \code{tool\_use/weights/sft\_nothink},\\
+        \code{enriquefbrt/arca-tools-sft-think-lora} en \code{tool\_use/weights/sft\_think}.
+  \item Montar el corpus: guardar en \file{rag/downloads/} las cuatro guías de la Comisión que
+        lista \file{docs/fase3\_reproducir.md} (su web bloquea los scripts) y ejecutar
+        \code{docker compose run -{}-rm api python -m rag.download}, que baja el resto y
+        comprueba las huellas.
+  \item \code{cp .env.example .env}.
+  \item \code{docker compose up api}. La API queda en \url{http://localhost:8000/docs}. La
+        primera petición a \code{/health} descarga los modelos base y construye el índice, y
+        tarda unos minutos; después debe marcar las cuatro fases como \code{ready}.
+  \item Opcional, para acceder desde fuera: \code{ngrok http 8000}.
+\end{enumerate}
+\end{small}
+
+\subsection*{C. Cómo reproducir cada resultado}
+
+Desde la raíz del repositorio, tras \code{uv sync -{}-extra train -{}-extra rag -{}-extra agent}.
+Las recetas completas están en \file{docs/fase1\_reproducir.md} y
+\file{docs/fase3\_reproducir.md}, y el comando exacto de cada experimento, en su entrada de
+\file{EXPERIMENTS.md}. Los módulos de la tabla se lanzan con \code{uv run python -m}.
+
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Qué & Comando \\
+\midrule
+API & Adaptadores del anexo A con \code{hf download} y corpus con \code{rag.download}; después \code{docker compose up api} \\
+Problemas & \code{rlm.generate\_problems -{}-n 4000 -{}-split train -{}-seed 0} (y \code{test}, \code{ood}) \\
+Destilación & \code{rlm.distill -{}-data rlm/data/sft\_problemas.jsonl -{}-max-new-tokens 3072} \\
+SFT & \code{rlm.train\_sft -{}-data rlm/data/sft\_traces.jsonl -{}-output rlm/weights/sft\_lora} \\
+GRPO 2 & \code{rlm.train\_grpo -{}-steps 270 -{}-prompts-per-step 3 -{}-learning-rate 7.5e-6} \\
+Fase 1: evaluación y curvas & \code{rlm.evaluate -{}-data rlm/data/test.jsonl}; \code{rlm.plot\_grpo\_curves} \\
+Fase 2: banco & \code{tool\_use.evaluate -{}-bench tool\_use/bench/cases.jsonl} (\code{-{}-no-tools}: referencia) \\
+Fase 2: SFT y cobertura & \code{tool\_use.sft.build}, \code{tool\_use.sft.train}, \code{tool\_use.rule\_coverage} \\
+Fase 3 & \code{rag.download}, \code{rag.evaluate}, \code{rag.ablations}, \code{rag.evaluate\_filter}, \code{rag.evaluate\_generation} \\
+Fase 4 & \code{TAG=v3 sh agent/run\_evaluations.sh main}, y después \code{agent.analyze} \\
+\bottomrule
+\end{tabularx}
+\end{small}
+
+\subsection*{D. Cuaderno de experimentos}
+
+\file{EXPERIMENTS.md}, en la raíz del repositorio, recoge una entrada fechada por cada
+experimento o decisión, del 11 de octubre al 23 de noviembre de 2026, con lo que queríamos
+saber, el comando, lo que pasó y lo que concluimos. Los resultados completos (respuestas,
+veredictos, trazas y análisis) están en \file{reports/}.
+
+\end{document}
