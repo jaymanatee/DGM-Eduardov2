@@ -177,11 +177,12 @@ y verifica los problemas de la fase 1 y es la herramienta \code{evaluate\_origin
 \label{fig:arquitectura}
 \end{figure}
 
-\textbf{Un solo modelo base.} Las cuatro fases usan Qwen3-1.7B, que con LoRA cabe en la
+\textbf{Un solo modelo base.} Las cuatro fases usan Qwen3-1.7B, que con LoRA se entrena en la
 partición de 16~GB de la DGX. Lo que cambia es el adaptador: \code{grpo\_pps3} (fase~1) en
 \code{/reasoning}, \code{sft\_nothink} en \code{/tools} y \code{sft\_think} como cerebro del
 agente; el generador de \code{/rag} es el modelo sin adaptador, y los embeddings son de
-Qwen3-Embedding-0.6B. Los adaptadores están publicados en Hugging Face (anexo~A).
+Qwen3-Embedding-0.6B. Los adaptadores están publicados en Hugging Face (anexo~A). Cada endpoint
+carga su propia copia del modelo, así que la API completa necesita más de 16~GB (anexo~B).
 
 \textbf{Un solo motor de origen.} \file{rlm/origin\_engine.py} es una función pura: recibe una
 regla, un producto y una lista de materiales y devuelve veredicto, criterio, porcentaje y
@@ -696,29 +697,39 @@ resolvía sin enrutador; con un modelo mayor esa ventaja podría pesar más.
 
 \subsection*{B. Cómo levantar la API}
 
-Hace falta Docker con una GPU NVIDIA y \code{nvidia-container-toolkit}. Las cuatro fases
-funcionan en una GPU de 16~GB, que es como la servimos en la DGX. Los pesos y el corpus no
-están en git, y se preparan una vez:
+Cada fase carga su propia copia de Qwen3-1.7B con su adaptador, y el agente su propio índice,
+así que las cuatro juntas no caben en 16~GB: en la DGX la servimos en la partición de 71~GB.
+Las herramientas consultan APIs públicas (UK Trade Tariff, BCE, VIES), así que hace falta
+Internet. Los pesos y el corpus no están en git, y se preparan una vez:
 
 \begin{small}
 \begin{enumerate}
-  \item Clonar el repositorio y construir la imagen: \code{docker compose build}.
-  \item Descargar los tres adaptadores que sirve la API, cada uno con
-        \code{docker compose run -{}-rm api hf download <repositorio> -{}-local-dir <carpeta>}:\\
+  \item Descargar los tres adaptadores que sirve la API con
+        \code{hf download <repositorio> -{}-local-dir <carpeta>}:\\
         \code{enriquefbrt/arca-grpo2-lora} en \code{rlm/weights/grpo\_pps3},\\
         \code{enriquefbrt/arca-tools-sft-lora} en \code{tool\_use/weights/sft\_nothink},\\
         \code{enriquefbrt/arca-tools-sft-think-lora} en \code{tool\_use/weights/sft\_think}.
   \item Montar el corpus: guardar en \file{rag/downloads/} las cuatro guías de la Comisión que
         lista \file{docs/fase3\_reproducir.md} (su web bloquea los scripts) y ejecutar
-        \code{docker compose run -{}-rm api python -m rag.download}, que baja el resto y
-        comprueba las huellas.
+        \code{python -m rag.download}, que baja el resto y comprueba las huellas.
   \item \code{cp .env.example .env}.
-  \item \code{docker compose up api}. La API queda en \url{http://localhost:8000/docs}. La
-        primera petición a \code{/health} descarga los modelos base y construye el índice, y
-        tarda unos minutos; después debe marcar las cuatro fases como \code{ready}.
-  \item Opcional, para acceder desde fuera: \code{ngrok http 8000}.
+  \item Levantar la API, de una de estas dos formas:
+        \begin{itemize}
+          \item Como en la DGX, sin Docker: \code{uv sync -{}-extra train -{}-extra rag
+                -{}-extra agent} y \code{uv run arca-api}.
+          \item Con Docker (GPU NVIDIA y \code{nvidia-container-toolkit}):
+                \code{docker compose build} y \code{docker compose up api}. Los pasos 1 y 2 se
+                lanzan entonces con \code{docker compose run -{}-rm api} delante.
+        \end{itemize}
+        La API queda en \url{http://localhost:8000/docs}. La primera petición a \code{/health}
+        tarda unos minutos, porque descarga los modelos base y construye el índice. Después,
+        \code{/health} tiene que marcar las cuatro fases como \code{ready}.
+  \item Para la corrección, exponerla con \code{ngrok http 8000}.
 \end{enumerate}
 \end{small}
+
+Si no hay memoria para las cuatro, se puede apagar una fase en el \file{.env}
+(\code{ARCA\_TOOLS\_MODEL=off} o \code{ARCA\_AGENT\_MODEL=off}), y ese endpoint responde 501.
 
 \subsection*{C. Cómo reproducir cada resultado}
 

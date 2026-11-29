@@ -143,13 +143,30 @@ class ReasoningModel:
         thinking, answer = split_thinking(raw)
         verdict = None
         if expected_answer is not None:
-            result = self.verifier.verify(raw, expected_answer)
-            verdict = VerifierVerdict(
-                is_correct=result.is_correct,
-                predicted=result.predicted,
-                expected=result.expected,
-                detail=result.detail,
-            )
+            try:
+                result = self.verifier.verify(raw, expected_answer)
+            except (ValueError, KeyError, TypeError) as error:
+                # The origin verifier needs the answer of the generator, a JSON like
+                # {"originario": true, "criterio": "CTH", "pct_no_originario": 42.3,
+                # "criterios_validos": ["CTH"]}. Anything else (a bare "8") used to raise here,
+                # after the whole generation, and the API answered 500. Now the caller gets the
+                # model's answer and a verdict that says why it could not be checked.
+                verdict = VerifierVerdict(
+                    is_correct=False,
+                    predicted=extract_answer(raw),
+                    expected=expected_answer,
+                    detail=f"expected_answer no se puede comprobar con este verificador "
+                    f"({type(error).__name__}: {error}). Formato esperado: "
+                    '{"originario": true, "criterio": "CTH", "pct_no_originario": 42.3, '
+                    '"criterios_validos": ["CTH"]}',
+                )
+            else:
+                verdict = VerifierVerdict(
+                    is_correct=result.is_correct,
+                    predicted=result.predicted,
+                    expected=result.expected,
+                    detail=result.detail,
+                )
         return ReasoningResponse(
             thinking=thinking,
             answer=answer,
