@@ -1,81 +1,76 @@
-# Fase 2 — Acción: el modelo habla con el mundo
+# Fase 2 — Herramientas: el modelo consulta, calcula y actúa
 
-**Endpoint que se evalúa:** `POST /tools` · **Clase:** The augmented LLM, bloque de tool use
+**Endpoint:** `POST /tools` · **Modelo servido:** Qwen3-1.7B + LoRA `sft_nothink`
+([`enriquefbrt/arca-tools-sft-lora`](https://huggingface.co/enriquefbrt/arca-tools-sft-lora)),
+sin thinking
 
-## De qué va
+El modelo decide qué herramienta llamar y con qué argumentos; la aplicación valida la llamada,
+la ejecuta y le devuelve el resultado. El bucle de cinco pasos está escrito a mano, sin
+frameworks de agentes.
 
-Un modelo de lenguaje consume texto y produce texto. No puede consultar el tiempo, ni
-ejecutar código, ni escribir un fichero. Tool use es la forma de dárselo: la aplicación
-describe al modelo qué herramientas existen, el modelo genera una llamada en un formato
-reconocible, la aplicación la detecta, la ejecuta y le devuelve el resultado, y el modelo
-sigue. Cinco pasos, que en clase dibujamos con `get_weather` y que aquí vais a implementar a
-mano, sin frameworks, con herramientas de vuestro dominio.
+## Las herramientas
 
-## Lo que tendréis que hacer
+| Herramienta | Tipo | Qué hace |
+|---|---|---|
+| `get_origin_rule` | Consulta | Regla oficial de la partida en el acuerdo (API del UK Trade Tariff) |
+| `get_exchange_rate` | Consulta | Tipo de cambio medio mensual del BCE |
+| `check_vat_number` | Consulta | Valida el NIF intracomunitario de un proveedor en VIES |
+| `evaluate_origin` | Cálculo | El motor de origen sobre la regla oficial: veredicto, criterio, porcentaje y traza |
+| `issue_origin_statement` | Acción | Escribe la declaración de origen con el texto exacto del acuerdo; pide confirmación y no sobrescribe |
 
-**1. Tres herramientas reales.** En `tool_use/tools.py`. Una que consulte algo fuera del
-modelo (una API HTTP de verdad, no simulada), una que calcule o ejecute (un intérprete
-acotado, una función numérica, una consulta a una base de datos), y una que actúe con efecto
-observable (escribir un fichero, crear un evento de calendario, enviar algo a un webhook de
-pruebas). `get_weather` y `calculator` os las doy como ejemplo de cómo se escribe una: la
-docstring es la descripción que lee el modelo y los tipos son el esquema. Las que tienen
-efectos se registran con `requires_confirmation=True`; en la fase 4 decidiréis qué hace el
-agente con eso.
+Las definiciones son JSON Schema generado desde los tipos y las docstrings (`registry.py`), y
+los argumentos se validan con Pydantic antes de ejecutar: un error vuelve al modelo como
+observación para que se corrija.
 
-**2. Definiciones precisas y argumentos validados.** El registro (`registry.py`) convierte
-la función en JSON Schema y valida con Pydantic lo que el modelo genera antes de ejecutar
-nada. Si la validación falla, el error vuelve al modelo como observación para que se corrija.
-Esto ya está hecho; lo que os pido es que lo uséis bien y que vuestras descripciones sean lo
-bastante precisas para que el modelo acierte los argumentos. Es más difícil de lo que parece.
+## Resultados
 
-**3. El flujo de cinco pasos.** En `tool_use/executor.py`: el prompt de sistema con las
-definiciones (la plantilla es la de las diapositivas), la generación, el parser de
-`<tool_call>` (os lo doy, es infraestructura), la ejecución, la reinyección del resultado
-como mensaje con rol `tool`, y la respuesta final. Tiene que soportar varias llamadas
-encadenadas en distintos turnos (multi-step) y varias llamadas en una misma generación
-(paralelas). Sin `smolagents` ni nada parecido en esta fase: quiero ver el bucle.
+| | Selección | Llamadas correctas | Respuestas correctas | s/caso |
+|---|---|---|---|---|
+| Qwen3-1.7B base | 88,5 % | 50,0 % | 52,9 % | 6,0 |
+| **SFT de herramientas** | **96,5 %** | **87,0 %** | **92,9 %** | **4,0** |
 
-**4. El banco de pruebas.** Unos treinta casos en `tool_use/bench/cases.jsonl` (formato en
-`example_cases.jsonl`): para cada petición, la herramienta esperada y sus argumentos.
-Incluid casos que **no** necesitan herramienta: un modelo que llama a una herramienta para
-todo no las está usando bien. `tool_use/evaluate.py` calcula la precisión de selección y la
-de argumentos. Y comparad el mismo modelo con y sin herramientas, como en el notebook de
-clase.
+Test sintético de 200 casos con productos que el modelo no vio al entrenar. En el banco de 31
+casos (`bench/cases.jsonl`), el SFT acierta la herramienta en los 31. Sin herramientas, el
+mismo modelo base solo responde bien el 6 % del banco; con ellas, el 72 %.
 
-## Para ir más allá
+## Cómo está construido
 
-- La "opción 2" de las diapositivas: **SFT para tool use**. Generad un dataset sintético de
-  llamadas a vuestras herramientas, ajustad el modelo de la fase 1 con él y medid la mejora
-  en el banco de pruebas.
-- Una herramienta **con estado** (SQLite) y tareas donde las acciones tienen consecuencias
-  sobre llamadas posteriores.
-- Una **política de seguridad**: qué herramientas piden confirmación, cómo se pide, qué pasa
-  si el modelo insiste.
-
-## Cómo se corrige
-
-Llamaré a `POST /tools` con peticiones parecidas a las de vuestro banco de pruebas y alguna
-que requiera dos herramientas encadenadas, y miraré:
-
-- **Implementación (30 %):** el modelo elige la herramienta correcta con los argumentos
-  correctos, el resultado real aparece en `tool_calls` con su latencia, y la respuesta final
-  lo usa. Una petición que no necesita herramienta se responde sin llamar a ninguna.
-- **Completitud (30 %):** tres herramientas de los tres tipos, definiciones desde Pydantic,
-  flujo de cinco pasos con multi-step y paralelo, manejo de errores de validación, banco de
-  treinta casos con métricas, comparación con/sin herramientas.
-- **Interpretación (30 %):** por qué esas herramientas y no otras; qué descripciones
-  funcionaron y cuáles no; en qué casos falla el modelo y por qué; qué cambió al pasar de
-  single-step a multi-step.
-- **Limpieza (10 %):** herramientas con docstrings claras, sin claves en el código, tests
-  para las herramientas que se puedan probar sin red.
+- **El bucle** (`executor.py`): prompt con las definiciones, generación, parser de
+  `<tool_call>`, ejecución y reinyección del resultado, con llamadas encadenadas y en paralelo.
+  Se protege solo: reintentos ante caídas de las APIs, recuperación de llamadas sin etiquetas y
+  la acción solo cuando es la única llamada de su mensaje.
+- **La regla la aplica la herramienta.** `evaluate_origin` busca la regla oficial y la aplica
+  con el motor; el modelo solo aporta los datos del producto. Fue el cambio que más mejoró la
+  fase (cadenas correctas del 50 % al 85 %).
+- **SFT para tool use** (`sft/`): 2.000 trayectorias sintéticas de 13 tipos, en español y en
+  inglés, generadas con las herramientas reales funcionando sin red y reproducidas con el bucle
+  real. Se entrena sobre el adaptador de la fase 1, que por sí solo usaba peor las herramientas
+  que el modelo base.
+- **Cobertura del motor** (`rule_coverage.py`): da veredicto en el 75,7 % de las reglas
+  oficiales de un catálogo de 71 productos, y entre el 84,6 % y el 100 % en los capítulos del
+  dominio. Lo que no puede aplicar lo manda a revisión manual.
 
 ## Ficheros
 
-| Fichero | Estado | Qué es |
-|---|---|---|
-| `registry.py` | hecho | `@tool`, definiciones JSON Schema, validación y ejecución con captura de errores |
-| `parser.py` | hecho | Detecta `<think>` y uno o varios `<tool_call>` en la salida del modelo |
-| `tools.py` | ejemplo + tu turno | `get_weather` y `calculator`; las vuestras van aquí |
-| `executor.py` | tu turno | El flujo de cinco pasos; detrás de `/tools` |
-| `evaluate.py` | hecho | Métricas de selección y argumentos sobre el banco de pruebas |
-| `bench/` | vuestro | Casos de prueba (`example_cases.jsonl` muestra el formato) |
+| Fichero | Qué es |
+|---|---|
+| `tools.py` | Las cinco herramientas de origen (y los dos ejemplos de la plantilla) |
+| `registry.py` | `@tool`: definiciones JSON Schema y validación |
+| `parser.py` | Detecta `<think>` y uno o varios `<tool_call>` |
+| `executor.py` | El bucle de cinco pasos; detrás de `POST /tools` |
+| `evaluate.py` | Métricas de selección, argumentos y respuesta sobre el banco |
+| `rule_coverage.py` | Qué parte de las reglas oficiales puede aplicar el motor |
+| `bench/cases.jsonl` | Banco de 31 casos, incluidos casos sin herramienta |
+| `sft/` | Catálogo, datos descargados, generador de trayectorias, entrenamiento y evaluación del SFT |
+| `weights/` | Adaptadores LoRA `sft_nothink` y `sft_think` (los pesos, fuera de git) |
+
+## Cómo se ejecuta
+
+```bash
+hf download enriquefbrt/arca-tools-sft-lora --local-dir tool_use/weights/sft_nothink
+uv run --extra train python -m tool_use.evaluate --bench tool_use/bench/cases.jsonl   # --no-tools: sin herramientas
+uv run python -m tool_use.rule_coverage
+sh tool_use/sft/run_evaluations.sh     # las configuraciones del SFT en el banco y en el test sintético
+```
+
+El detalle de cada versión del bucle y del SFT está en el [cuaderno](../EXPERIMENTS.md).

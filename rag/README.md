@@ -1,84 +1,70 @@
-# Fase 3 — Conocimiento: el modelo lee lo que no sabe
+# Fase 3 — Conocimiento: respuestas sobre la normativa, con citas
 
-**Endpoint que se evalúa:** `POST /rag` · **Clase:** The augmented LLM, bloque de RAG
+**Endpoint:** `POST /rag` · **Configuración servida:** chunking estructural, retriever híbrido
+con λ = 0,3 y filtro por acuerdo; generador Qwen3-1.7B sin thinking
 
-## De qué va
+La base de conocimiento responde lo que las herramientas no dan: plazos, tolerancias, pruebas
+de origen, el REX. Cada respuesta cita los fragmentos en los que se apoya, y si el corpus no
+tiene la respuesta, lo dice.
 
-El conocimiento de un modelo se congela en su fecha de corte, y meterle documentos enteros en
-el contexto no funciona: se pierde en el medio. RAG es la alternativa: recopilar documentos,
-trocearlos, convertir los trozos en vectores, y en el momento de la pregunta recuperar los
-pocos fragmentos relevantes y ponerlos en el prompt. En clase vimos cada paso: estrategias de
-chunking, cómo se entrenan los embeddings instruction-aware de Qwen3, recuperación semántica,
-BM25 e híbrida. Aquí lo montáis entero sobre los documentos de vuestro dominio, y lo medís.
+## Resultados
 
-## Lo que tendréis que hacer
+Respuestas correctas en el conjunto dorado de 64 preguntas:
 
-**1. Un corpus real.** Documentos de verdad de vuestro dominio en `rag/corpus/`, en cantidad
-suficiente para que recuperar tenga sentido: como referencia, decenas de documentos o varios
-cientos de fragmentos. `rag/ingest.py` lee PDF, Markdown, texto y HTML. Si el corpus no cabe
-en git o no es vuestro para redistribuirlo, dejad el script que lo descarga y decid de dónde
-sale y con qué licencia.
+| Variante | Con respuesta (58) | Sin respuesta (6): «no lo sé» | Total |
+|---|---|---|---|
+| Mismo modelo sin RAG | 0 | 5 | 8 % |
+| BM25 | 43 | 1 | 69 % |
+| Denso | 50 | 4 | 84 % |
+| **Híbrido con filtro por acuerdo** | **49** | **4** | **83 %** |
 
-**2. Dos formas de trocear, comparadas.** El chunking recursivo os lo doy hecho en
-`rag/chunking.py`. El semántico, basado en embeddings de frase y un umbral de distancia, es
-vuestro: el algoritmo está en la docstring y en las diapositivas. Comparadlos con números:
-cuántos fragmentos salen, de qué longitud, y cuál recupera mejor sobre vuestro conjunto
-dorado. Pintad las distancias entre frases consecutivas de un documento con el umbral, como
-en clase: es la mejor forma de justificar el umbral que elijáis.
+Recuperación de la configuración servida: Recall@5 = 0,905 y MRR = 0,726.
 
-**3. Embeddings con instrucción.** `rag/embed.py` usa Qwen3-Embedding y embebe la consulta
-con una instrucción de tarea, tal como vimos que se entrena. Cambiad la instrucción y mirad
-qué pasa con la recuperación: es una palanca que pocos tocan.
+## Cómo está construido
 
-**4. Tres retrievers.** En `rag/retriever.py`: BM25 (hecho), denso con Chroma o NumPy
-(vuestro, persistido en `rag/index/` para no reembeber el corpus cada vez) e híbrido
-(vuestro): `s = λ·s_bm25 + (1-λ)·s_denso` con las puntuaciones reescaladas a [0, 1]. El λ se
-elige con datos, no a ojo.
-
-**5. El conjunto dorado.** Este es el trabajo de verdad de la fase. Medio centenar de
-preguntas en `rag/gold/gold.jsonl`, cada una con el identificador del fragmento que la
-responde. Las escribís vosotros, leyendo el corpus. Con eso, `rag/evaluate.py` calcula
-Recall@k y MRR para los tres retrievers y para las dos estrategias de chunking. Anotad las
-preguntas donde dos fragmentos son igual de válidos: os dirán mucho de vuestro chunking.
-
-**6. Respuestas con citas.** `rag/generate.py`: el prompt aumentado (la plantilla de clase,
-con identificadores de fragmento), la generación y la extracción de citas. Cada afirmación
-tiene que apoyarse en un fragmento citado, y hay una comprobación automática de que las citas
-existen. Es la forma más sencilla de empezar a controlar las alucinaciones.
-
-## Para ir más allá
-
-- Un **reranker** (Qwen3-Reranker) sobre los primeros veinte resultados y el salto en MRR.
-- **Reescritura de la consulta** con vuestro modelo de razonamiento de la fase 1 antes de
-  recuperar (HyDE, multi-query), medida en el conjunto dorado.
-- **Fidelidad** de las respuestas con un modelo juez, y un análisis de dónde alucina.
-- El reto más bonito, que conecta con la pérdida contrastiva que vimos: **ajustar el modelo
-  de embeddings** con pares pregunta-pasaje de vuestro dominio y comprobar si Recall@k mejora.
-
-## Cómo se corrige
-
-Llamaré a `POST /rag` con preguntas de vuestro conjunto dorado, con otras que yo redacte
-leyendo vuestro corpus, y con alguna que el corpus no puede responder, y miraré:
-
-- **Implementación (30 %):** los fragmentos devueltos son relevantes, las puntuaciones tienen
-  sentido, los tres valores de `retriever` funcionan, las citas de la respuesta existen entre
-  los fragmentos devueltos, y cuando el corpus no tiene la respuesta el modelo lo dice.
-- **Completitud (30 %):** corpus con ingesta reproducible, dos chunkings comparados,
-  embeddings con instrucción, tres retrievers, conjunto dorado de cincuenta preguntas con
-  Recall@k y MRR, barrido de λ, generación con citas y comprobación automática.
-- **Interpretación (30 %):** la tabla de chunking explicada; por qué gana el retriever que
-  gana; cómo elegisteis λ; qué preguntas fallan y por qué; qué pasó al cambiar la instrucción.
-- **Limpieza (10 %):** índice fuera de git y regenerable, script de ingesta que corre solo,
-  licencias del corpus documentadas.
+- **Corpus** (`sources.py`, `download.py`): 29 documentos de 14 fuentes, con los capítulos de
+  origen de seis acuerdos (EUR-Lex, vía Cellar), las notas explicativas de la Nomenclatura
+  Combinada y guías de la Comisión y de la AEAT. `download.py` lo reconstruye y comprueba las
+  huellas de `sources.lock.json`. Licencias: Decisión 2011/833/UE y condiciones de reutilización
+  de la AEAT, citando la fuente.
+- **Chunking** (`chunking.py`, `strategies.py`): recursivo, recursivo de 1.500 caracteres,
+  semántico (umbral 0,7, justificado en `reports/phase3_semantic_distances.png`) y estructural,
+  que corta por artículo, nota o pregunta. Gana el estructural. Todos llevan una cabecera
+  `[documento › sección]`, que es lo que más pesa en la recuperación.
+- **Retrievers** (`retriever.py`, `embed.py`): BM25, denso con Qwen3-Embedding-0.6B e índice
+  persistido en `index/`, e híbrido `λ·BM25 + (1-λ)·denso` con puntuaciones reescaladas.
+  λ = 0,3 se eligió por MRR y se comprobó en 200 particiones del dorado
+  (`reports/phase3_eval_lambda.png`).
+- **Filtro por acuerdo** (`agreements.py`): si la pregunta nombra un acuerdo, se descartan los
+  pasajes de los demás antes del top 5.
+- **Generación con citas** (`generate.py`): pasajes numerados, reglas en el mensaje de sistema y
+  una frase fija cuando nada responde. `extract_citations` solo acepta fragmentos devueltos, así
+  que toda cita existe.
+- **Conjunto dorado** (`gold/gold.jsonl`): 64 preguntas escritas leyendo el corpus, cada una con
+  la cita literal que la responde, de modo que sirve para cualquier chunking.
 
 ## Ficheros
 
-| Fichero | Estado | Qué es |
-|---|---|---|
-| `ingest.py` | hecho | Lee el corpus (PDF, MD, TXT, HTML) como `Document` con id y fuente |
-| `chunking.py` | hecho + tu turno | Recursivo hecho; semántico vuestro; estadísticas para la tabla |
-| `embed.py` | hecho | Qwen3-Embedding con instrucción para consultas |
-| `retriever.py` | hecho + tu turno | BM25 hecho; denso e híbrido vuestros |
-| `generate.py` | tu turno | Prompt aumentado, generación, citas; detrás de `/rag` |
-| `evaluate.py` | hecho + tu turno | Recall@k y MRR hechos; montar y comparar retrievers vuestro |
-| `corpus/`, `gold/`, `index/` | vuestros | Documentos, conjunto dorado, índice persistido |
+| Fichero | Qué es |
+|---|---|
+| `sources.py`, `download.py`, `sources.lock.json` | Fuentes del corpus, descarga reproducible y huellas |
+| `ingest.py` | Lee PDF, Markdown, texto y HTML |
+| `chunking.py`, `strategies.py` | Las cuatro estrategias de troceado |
+| `embed.py`, `retriever.py`, `agreements.py` | Embeddings, los tres retrievers y el filtro por acuerdo |
+| `generate.py` | Prompt aumentado, generación y citas; detrás de `POST /rag` |
+| `evaluate.py`, `evaluate_generation.py`, `evaluate_filter.py` | Recall@k y MRR, respuestas correctas y efecto del filtro |
+| `semantic_analysis.py`, `ablations.py`, `rerank.py` | Umbral del semántico, cabecera e instrucción, y reranker |
+| `gold/` | Conjunto dorado |
+| `corpus/`, `index/` | Corpus e índice, fuera de git y regenerables |
+
+## Cómo se ejecuta
+
+Los comandos completos están en [`docs/fase3_reproducir.md`](../docs/fase3_reproducir.md):
+
+```bash
+uv run python -m rag.download                 # corpus (cuatro guías se descargan a mano)
+uv run python -m rag.evaluate                 # chunkings, retrievers y barrido de λ
+uv run python -m rag.evaluate_generation --retriever hybrid
+```
+
+El razonamiento detrás de cada decisión está en el [cuaderno](../EXPERIMENTS.md).
